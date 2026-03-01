@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Completo — Procesos e Hilos</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --card: #1a1a26;
+    --border: #2a2a3e;
+    --accent: #7c3aed;
+    --accent2: #06d6a0;
+    --accent3: #f72585;
+    --text: #e8e8f0;
+    --muted: #6b6b8a;
+    --correct: #06d6a0;
+    --wrong: #f72585;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  header {
+    position: relative;
+    z-index: 1;
+    padding: 50px 20px 32px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .chapter-tag {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent2);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    padding: 5px 14px;
+    border: 1px solid var(--accent2);
+    border-radius: 2px;
+  }
+  h1 {
+    font-size: clamp(28px, 5vw, 56px);
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 10px;
+  }
+  .subtitle { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 12px; }
+
+  /* Filter tabs */
+  .filter-bar {
+    position: relative;
+    z-index: 1;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,10,15,0.9);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .filter-label { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-right: 4px; }
+  .filter-btn {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: rgba(6,214,160,0.08);
+  }
+
+  /* Progress */
+  .progress-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,10,15,0.97);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .progress-label { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .progress-bar-bg { flex: 1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 2px; transition: width 0.5s ease; width: 0%; }
+  .score-display { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent2); white-space: nowrap; }
+
+  main {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .question-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.3s, opacity 0.3s;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeUp 0.4s forwards;
+  }
+  .question-card.hidden-card { display: none; }
+  @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+  .question-card.answered-correct { border-color: var(--correct); }
+  .question-card.answered-wrong   { border-color: var(--wrong); }
+
+  .q-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .q-number {
+    flex-shrink: 0;
+    width: 34px; height: 34px;
+    background: var(--accent);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px; font-weight: 700; color: #fff;
+  }
+  .q-topic { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--accent2); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 5px; }
+  .q-text { font-size: 15px; font-weight: 700; line-height: 1.5; }
+
+  .options { padding: 16px 20px; display: flex; flex-direction: column; gap: 9px; }
+  .option {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    user-select: none;
+  }
+  .option:hover:not(.disabled) { border-color: var(--accent); background: rgba(124,58,237,0.08); }
+  .option.disabled { cursor: default; }
+  .option-letter {
+    flex-shrink: 0;
+    width: 24px; height: 24px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px; font-weight: 700; color: var(--muted);
+    transition: all 0.2s;
+  }
+  .option-text { font-size: 13px; line-height: 1.5; padding-top: 2px; }
+  .option.correct { border-color: var(--correct); background: rgba(6,214,160,0.1); }
+  .option.correct .option-letter { border-color: var(--correct); background: var(--correct); color: #0a0a0f; }
+  .option.wrong { border-color: var(--wrong); background: rgba(247,37,133,0.1); }
+  .option.wrong .option-letter { border-color: var(--wrong); background: var(--wrong); color: #fff; }
+  .option.show-correct { border-color: rgba(6,214,160,0.4); background: rgba(6,214,160,0.04); }
+  .option.show-correct .option-letter { border-color: var(--correct); color: var(--correct); }
+
+  .feedback { display: none; padding: 16px 20px; border-top: 1px solid var(--border); background: rgba(0,0,0,0.2); }
+  .feedback.visible { display: block; }
+  .feedback-label { font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+  .feedback-label.correct-lbl { color: var(--correct); }
+  .feedback-label.wrong-lbl { color: var(--wrong); }
+  .feedback-text { font-size: 13px; line-height: 1.7; color: #c8c8d8; }
+  .feedback-text strong { color: var(--text); font-weight: 700; }
+  .feedback-text code { font-family: 'Space Mono', monospace; font-size: 11px; background: rgba(124,58,237,0.15); color: var(--accent2); padding: 1px 5px; border-radius: 3px; }
+
+  .section-divider {
+    display: flex; align-items: center; gap: 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px; color: var(--accent);
+    text-transform: uppercase; letter-spacing: 3px;
+    margin: 8px 0 4px;
+  }
+  .section-divider::before, .section-divider::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  #final-panel {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.88);
+    backdrop-filter: blur(16px);
+    z-index: 200; align-items: center; justify-content: center;
+  }
+  #final-panel.show { display: flex; }
+  .final-card {
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 44px; text-align: center;
+    max-width: 500px; width: 92%;
+    animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  }
+  @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .final-emoji { font-size: 60px; margin-bottom: 14px; }
+  .final-title { font-size: 26px; font-weight: 800; margin-bottom: 6px; background: linear-gradient(135deg, #fff, var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .final-score-big { font-family: 'Space Mono', monospace; font-size: 52px; font-weight: 700; color: var(--accent2); line-height: 1; margin: 16px 0; }
+  .final-stats { display: flex; justify-content: center; gap: 32px; margin-bottom: 20px; }
+  .final-stat { text-align: center; }
+  .final-stat-num { font-family: 'Space Mono', monospace; font-size: 28px; font-weight: 700; }
+  .final-stat-lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .stat-c { color: var(--correct); }
+  .stat-w { color: var(--wrong); }
+  .final-msg { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 24px; }
+  .btn-retry { background: var(--accent); color: #fff; border: none; padding: 13px 32px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+  .btn-retry:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(124,58,237,0.4); }
+
+  .submit-zone { text-align: center; padding: 20px; }
+  .btn-submit { background: linear-gradient(135deg, var(--accent), #a855f7); color: #fff; border: none; padding: 15px 44px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 800; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; letter-spacing: 1px; }
+  .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(124,58,237,0.45); }
+
+  .no-results { text-align: center; padding: 60px 20px; color: var(--muted); font-family: 'Space Mono', monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="chapter-tag">Capítulo 4 · Sistemas Operativos</div>
+  <h1>Procesos e Hilos</h1>
+  <p class="subtitle">75 preguntas · Filtra por tema · Realimentación inmediata</p>
+</header>
+
+<div class="filter-bar">
+  <span class="filter-label">TEMA:</span>
+  <button class="filter-btn active" onclick="filterTopic('all', this)">Todos</button>
+  <button class="filter-btn" onclick="filterTopic('Concepto de Proceso', this)">Proceso</button>
+  <button class="filter-btn" onclick="filterTopic('PCB / task_struct', this)">PCB / task_struct</button>
+  <button class="filter-btn" onclick="filterTopic('Estados', this)">Estados</button>
+  <button class="filter-btn" onclick="filterTopic('Hilos', this)">Hilos</button>
+  <button class="filter-btn" onclick="filterTopic('Planificador', this)">Planificador</button>
+  <button class="filter-btn" onclick="filterTopic('Algoritmos', this)">Algoritmos</button>
+  <button class="filter-btn" onclick="filterTopic('CFS', this)">CFS</button>
+  <button class="filter-btn" onclick="filterTopic('Afinidad / cgroups', this)">Afinidad/cgroups</button>
+  <button class="filter-btn" onclick="filterTopic('Gestión', this)">Gestión</button>
+</div>
+
+<div class="progress-wrap">
+  <span class="progress-label" id="prog-label">0 / 75</span>
+  <div class="progress-bar-bg"><div class="progress-bar-fill" id="prog-bar"></div></div>
+  <span class="score-display" id="score-display">✓ 0 &nbsp;✗ 0</span>
+</div>
+
+<main id="quiz-main"></main>
+
+<div id="final-panel">
+  <div class="final-card">
+    <div class="final-emoji" id="f-emoji">🎯</div>
+    <div class="final-title" id="f-title">Resultado Final</div>
+    <div class="final-score-big" id="f-score"></div>
+    <div class="final-stats">
+      <div class="final-stat"><div class="final-stat-num stat-c" id="f-correct">0</div><div class="final-stat-lbl">Correctas</div></div>
+      <div class="final-stat"><div class="final-stat-num stat-w" id="f-wrong">0</div><div class="final-stat-lbl">Incorrectas</div></div>
+      <div class="final-stat"><div class="final-stat-num" id="f-skip" style="color:var(--muted)">0</div><div class="final-stat-lbl">Sin responder</div></div>
+    </div>
+    <p class="final-msg" id="f-msg"></p>
+    <button class="btn-retry" onclick="resetQuiz()">Volver a intentar</button>
+  </div>
+</div>
+
+<script>
+const questions = [
+  // ── CONCEPTO DE PROCESO ──────────────────────────────────────────────────
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Cuál es la definición formal de proceso según el capítulo?",
+    options: [
+      "Un archivo ejecutable almacenado en disco.",
+      "Una instancia activa de un programa con estado interno que evoluciona según la semántica del ISA.",
+      "Un conjunto de archivos abiertos por un usuario.",
+      "Un hilo de ejecución sin espacio de direcciones propio."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El proceso es una <strong>entidad dinámica</strong> cuyo estado en el instante t queda determinado por: contenido del espacio de direcciones, valor del PC, registros de CPU e información administrativa del kernel.",
+      wrong: "Un proceso es <em>instancia activa</em> (no el programa estático). Su estado evoluciona según la función de transición δ: S → S definida por la arquitectura y las decisiones del kernel."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Cuáles son las tres naturalezas simultáneas que tiene un proceso en un SO moderno?",
+    options: [
+      "Unidad de E/S, unidad de red y unidad de almacenamiento.",
+      "Unidad de planificación, unidad de protección y unidad de contabilidad de recursos.",
+      "Unidad de compilación, unidad de enlace y unidad de carga.",
+      "Unidad de usuario, unidad de kernel y unidad de hardware."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. El proceso es simultáneamente: <strong>unidad de planificación</strong> (el scheduler lo selecciona), <strong>unidad de protección</strong> (espacio de direcciones aislado) y <strong>unidad de contabilidad</strong> (el kernel registra su consumo de recursos).",
+      wrong: "Las tres naturalezas son: <em>planificación</em> (compite por CPU), <em>protección</em> (espacio de direcciones privado) y <em>contabilidad de recursos</em> (tiempo CPU, memoria, E/S). Esta triple naturaleza lo hace el elemento central de la concurrencia."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "Desde la perspectiva del kernel, ¿qué hace fork() exactamente?",
+    options: [
+      "Duplica el archivo ejecutable en disco.",
+      "Crea una nueva instancia dinámica del proceso con su propio contexto, compartiendo inicialmente la imagen de memoria via copy-on-write.",
+      "Crea un hilo nuevo dentro del mismo proceso.",
+      "Carga un nuevo programa desde el sistema de archivos."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>fork()</code> no duplica el programa estático; crea un <strong>nuevo proceso</strong> con contexto propio (PID diferente, PCB propio). La memoria se comparte inicialmente bajo <strong>copy-on-write</strong>: las páginas se copian solo cuando alguno de los dos procesos escribe en ellas.",
+      wrong: "<code>fork()</code> opera sobre el proceso (entidad dinámica), no sobre el programa (objeto estático). El mecanismo <code>copy-on-write</code> evita copiar toda la memoria inmediatamente; las páginas se duplican solo al escribirlas."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Qué significa que el SO virtualiza el procesador?",
+    options: [
+      "Que simula un procesador más rápido del que existe físicamente.",
+      "Que crea múltiples entidades concurrentes (procesos) que se comportan como si cada una tuviera una unidad de cómputo dedicada.",
+      "Que ejecuta código de máquina virtual como Java o .NET.",
+      "Que divide el procesador físico en varios procesadores lógicos de menor frecuencia."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. La virtualización del procesador significa que el SO presenta a cada proceso la ilusión de tener un CPU dedicado, cuando en realidad múltiples procesos comparten el mismo hardware mediante multiplexación temporal (time-sharing).",
+      wrong: "Virtualizar el procesador = dar a cada proceso la <em>ilusión</em> de un CPU propio. Internamente, el scheduler multiplexa en tiempo el hardware físico entre todos los procesos activos."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Qué elementos componen el espacio de direcciones de un proceso?",
+    options: [
+      "Solo el segmento de código y la pila.",
+      "Código (texto), datos inicializados, BSS, heap y stack.",
+      "Código, tabla de páginas y registros de CPU.",
+      "Heap, archivos abiertos y variables de entorno."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El espacio de direcciones clásico se organiza en: <strong>código/texto</strong> (instrucciones), <strong>datos inicializados</strong> (variables globales con valor), <strong>BSS</strong> (variables globales sin inicializar), <strong>heap</strong> (memoria dinámica) y <strong>stack</strong> (variables locales y marcos de llamada).",
+      wrong: "Los cinco segmentos son: texto (código), datos inicializados, BSS (no inicializados), heap (malloc/new) y stack (llamadas a función). Los registros y la tabla de páginas son estructuras del kernel, no segmentos del espacio de usuario."
+    }
+  },
+
+  // ── PCB / TASK_STRUCT ────────────────────────────────────────────────────
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué campo de task_struct usa el CFS para tomar decisiones de planificación?",
+    options: [
+      "mm_struct",
+      "sched_entity (campo se)",
+      "cred",
+      "signal_struct"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El campo <code>struct sched_entity se</code> contiene el <strong>vruntime</strong>, los punteros al árbol rojo-negro y el peso relativo. Es la interfaz entre la tarea y el CFS.",
+      wrong: "El campo relevante para el CFS es <code>sched_entity se</code> (contiene vruntime). <code>mm_struct</code> maneja memoria virtual, <code>cred</code> maneja credenciales de seguridad y <code>signal_struct</code> maneja señales."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué diferencia hay entre los campos pid y tgid en task_struct?",
+    options: [
+      "pid es el ID del proceso padre; tgid es el ID del proceso hijo.",
+      "pid identifica de forma única al hilo; tgid es el ID del grupo de hilos (proceso al que pertenece el hilo).",
+      "Ambos son idénticos en procesos con un solo hilo y distintos en multihilo.",
+      "pid se usa en espacio de usuario; tgid solo lo ve el kernel."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. <code>pid</code> = identificador único de la tarea/hilo en el kernel. <code>tgid</code> = Thread Group ID, que es el PID del proceso principal. En un proceso de un solo hilo, pid == tgid. En multihilo, todos los hilos tienen el mismo tgid pero distinto pid.",
+      wrong: "<code>pid</code> es el TID (thread ID) único por hilo. <code>tgid</code> es el ID del grupo de hilos = PID del proceso. Por eso <code>getpid()</code> en C retorna el <code>tgid</code> (igual para todos los hilos del proceso), mientras que <code>gettid()</code> retorna el <code>pid</code> (único por hilo)."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Para qué sirven los campos mm y active_mm en task_struct?",
+    options: [
+      "mm gestiona la memoria del heap; active_mm la del stack.",
+      "mm apunta al espacio de memoria del proceso de usuario; active_mm se usa en kernel threads que no tienen espacio propio.",
+      "mm es el espacio de memoria actual; active_mm es el espacio de memoria anterior (backup).",
+      "Ambos son idénticos en todos los casos."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>mm</code> apunta al <code>mm_struct</code> del proceso de usuario (NULL en kernel threads). <code>active_mm</code> es el que el kernel usa actualmente: en kernel threads 'toma prestado' el mm_struct del proceso anterior para no tener que recargar las tablas de páginas del kernel.",
+      wrong: "<code>mm != NULL</code> en procesos de usuario; <code>mm == NULL</code> en kernel threads. <code>active_mm</code> siempre apunta al mm_struct activo: en procesos de usuario == mm; en kernel threads == el mm del proceso anterior (prestado)."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué estructura dentro de task_struct permite realizar el cambio de contexto entre tareas?",
+    options: [
+      "sched_entity",
+      "mm_struct",
+      "thread_struct (campo thread)",
+      "signal_struct"
+    ],
+    correct: 2,
+    feedback: {
+      correct: "Correcto. <code>struct thread_struct thread</code> contiene los registros de CPU, puntero de pila y estado de contexto específico de la arquitectura. Es el componente que el kernel usa para guardar/restaurar el estado del procesador durante un cambio de contexto.",
+      wrong: "El cambio de contexto depende de <code>thread_struct</code>, que almacena registros, puntero de pila y estado de la FPU/SIMD. Su contenido es específico de la arquitectura (x86, ARM, etc.). Es diferente de <code>sched_entity</code> (usado para decidir <em>cuándo</em> cambiar) o <code>mm_struct</code> (espacio de memoria)."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué campos de task_struct almacenan el tiempo de CPU consumido en modo usuario y modo kernel?",
+    options: [
+      "vruntime y weight",
+      "utime y stime",
+      "start_time y real_start_time",
+      "se.sum_exec_runtime"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>u64 utime</code> acumula el tiempo en <strong>modo usuario</strong> y <code>u64 stime</code> el tiempo en <strong>modo kernel</strong>. Estos campos son la base de las estadísticas que muestra <code>ps</code> o <code>/proc/PID/stat</code>.",
+      wrong: "Los campos de contabilidad de CPU son <code>utime</code> (user time) y <code>stime</code> (system/kernel time). <code>vruntime</code> es el tiempo virtual del CFS (normalizado por prioridad, diferente al tiempo real)."
+    }
+  },
+
+  // ── ESTADOS ──────────────────────────────────────────────────────────────
+  {
+    topic: "Estados del Proceso",
+    text: "En el modelo clásico de 5 estados, ¿qué transición ocurre cuando el quantum de un proceso expira?",
+    options: [
+      "En ejecución → Bloqueado",
+      "En ejecución → Listo",
+      "En ejecución → Terminado",
+      "Listo → Bloqueado"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Cuando expira el quantum, el proceso pasa de <strong>En ejecución → Listo</strong>. No está bloqueado (no espera ningún evento externo), simplemente cedió su turno de CPU y vuelve a la cola de listos.",
+      wrong: "Expiración de quantum → <strong>En ejecución → Listo</strong> (no Bloqueado). El proceso va a Bloqueado solo si solicita E/S u otro evento. La diferencia es clave: Listo = puede correr, Bloqueado = necesita esperar un evento."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "¿Qué son los estados 'activos' e 'inactivos' según el capítulo?",
+    options: [
+      "Activos son los que consumen CPU; inactivos son los que no.",
+      "Activos: Listo, Bloqueado y En ejecución. Inactivos: Suspendido-Bloqueado y Suspendido-Listo.",
+      "Activos: todos los que tienen recursos asignados. Inactivos: terminados.",
+      "Activos: procesos de usuario. Inactivos: procesos del kernel."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. Los estados <strong>activos</strong> (tienen recursos asignados) son: Listo, Bloqueado y En ejecución. Los estados <strong>inactivos</strong> (sin recursos del sistema) son: Suspendido-Bloqueado y Suspendido-Listo.",
+      wrong: "Activos = Listo + Bloqueado + En ejecución (tienen recursos). Inactivos = Suspendido-Bloqueado + Suspendido-Listo (el kernel les ha retirado los recursos del sistema para liberarlos)."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "¿Por qué los demonios (daemons) suelen estar en estado Suspendido-Listo?",
+    options: [
+      "Porque son procesos defectuosos que no pueden avanzar.",
+      "Para no desperdiciar recursos estando en estados activos sin hacer trabajo real, mientras esperan eventos.",
+      "Porque el kernel los penaliza por consumir demasiada CPU.",
+      "Porque no tienen terminal asociada (TTY = ?)."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Los demonios siempre están disponibles para atender solicitudes, pero si permanecieran en estados activos sin hacer nada desperdiciarían recursos. En <strong>Suspendido-Listo</strong> (o 'durmiendo') no consumen recursos pero pueden activarse rápidamente cuando llega una petición.",
+      wrong: "Los demonios usan Suspendido-Listo para eficiencia: no tienen trabajo activo pero sí deben responder cuando sea necesario. Que TTY=? solo indica que no tienen terminal controladora, no que estén en un estado específico."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "¿Qué representa TASK_STOPPED en el kernel Linux?",
+    options: [
+      "El proceso terminó y espera que el padre llame a wait().",
+      "El proceso fue detenido por una señal (SIGSTOP/SIGTSTP) y no es elegible para planificación hasta recibir SIGCONT.",
+      "El proceso está esperando una operación de E/S de bajo nivel.",
+      "El proceso agotó su cuota en un cgroup y está en throttling."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>TASK_STOPPED</code> indica suspensión explícita por señal de control (<code>SIGSTOP</code>, <code>SIGTSTP</code>) o durante depuración. El proceso conserva su contexto completo en memoria pero el scheduler no lo selecciona hasta que recibe <code>SIGCONT</code>.",
+      wrong: "<code>TASK_STOPPED</code> = suspendido por señal externa (se ve como 'T' en <code>ps</code>). No confundir con: <code>TASK_ZOMBIE</code> (terminado esperando wait()), <code>TASK_UNINTERRUPTIBLE</code> (bloqueado en E/S crítica) o throttling de cgroup."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "En Linux, ¿qué diferencia distingue a un proceso 'Running' de un proceso 'Ready' si ambos tienen TASK_RUNNING?",
+    options: [
+      "Los 'Running' tienen TASK_RUNNING y los 'Ready' tienen TASK_INTERRUPTIBLE.",
+      "No hay bandera distinta: ambos tienen TASK_RUNNING; la diferencia es si en ese instante el proceso está asignado a un CPU o en la runqueue esperando.",
+      "Los 'Ready' tienen TASK_RUNNING pero prioridad más baja.",
+      "Solo puede haber un proceso con TASK_RUNNING en todo el sistema."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. Linux unifica 'En ejecución' y 'Listo' bajo <strong>TASK_RUNNING</strong>. La distinción real es si la tarea está actualmente en un procesador (running) o en la runqueue esperando ser seleccionada (ready). Desde el punto de vista del scheduler, ambas son elegibles.",
+      wrong: "Linux usa <code>TASK_RUNNING</code> para ambos estados del modelo clásico. La diferencia entre 'corriendo ahora' y 'listo para correr' se refleja en si está en la runqueue o ejecutándose en un core, no en una bandera separada."
+    }
+  },
+
+  // ── HILOS ────────────────────────────────────────────────────────────────
+  {
+    topic: "Hilos",
+    text: "¿Por qué el cambio de contexto entre hilos del mismo proceso es más liviano que entre procesos distintos?",
+    options: [
+      "Porque los hilos tienen menor prioridad y se cambian más rápido.",
+      "Porque no requiere cambiar el mapeo de memoria virtual ni el TLB, ya que comparten el mismo espacio de direcciones.",
+      "Porque los hilos no tienen registros propios.",
+      "Porque los hilos usan memoria caché separada del proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Al cambiar entre hilos del mismo proceso, el kernel solo guarda/restaura registros de CPU y cambia el stack (contexto mínimo). No hay que recargar tablas de páginas ni invalidar el TLB, porque el espacio de direcciones es el mismo. Entre procesos distintos, el cambio de espacio de direcciones es costoso.",
+      wrong: "La clave es el <strong>espacio de direcciones compartido</strong>: cambiar entre hilos del mismo proceso no invalida el TLB ni recarga las tablas de páginas. Solo se guarda/restaura el contexto de CPU (registros + stack). Entre procesos distintos hay un cambio de espacio de memoria virtual, mucho más costoso."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué función de la biblioteca pthreads crea un nuevo hilo en Linux?",
+    options: [
+      "fork()",
+      "pthread_create()",
+      "exec()",
+      "clone() directamente desde la aplicación"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>pthread_create()</code> es la función POSIX que crea un hilo. Internamente, en Linux, esta función invoca la llamada al sistema <code>clone()</code> con banderas de compartición (<code>CLONE_VM | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD</code>).",
+      wrong: "<code>pthread_create()</code> es la API POSIX para hilos. Usa <code>clone()</code> internamente, pero los programadores no llaman a <code>clone()</code> directamente. <code>fork()</code> crea procesos, no hilos."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué es el TID y cómo se obtiene en un programa C bajo Linux?",
+    options: [
+      "Thread Interface Descriptor; se obtiene con getpid().",
+      "Thread ID asignado por el kernel a cada hilo; se obtiene con syscall(SYS_gettid).",
+      "Es igual al pthread_t retornado por pthread_create().",
+      "Es el número de hilos activos del proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El <strong>TID</strong> (Thread ID) es el identificador único que el <strong>kernel</strong> asigna a cada tarea/hilo. En C se obtiene con <code>syscall(SYS_gettid)</code>. Es distinto de <code>pthread_t</code> (identificador de la biblioteca pthreads) y del PID del proceso (igual para todos los hilos del mismo proceso).",
+      wrong: "TID = identificador del kernel para el hilo. Se obtiene con <code>syscall(SYS_gettid)</code>. No confundir: <code>getpid()</code> retorna el tgid (igual para todos los hilos), <code>pthread_t</code> es el ID de la biblioteca (no del kernel)."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "Al crear 4 hilos con pthread_create() en un proceso, ¿qué valor tienen sus PIDs y TIDs respectivamente?",
+    options: [
+      "Todos tienen distinto PID y distinto TID.",
+      "Todos tienen el mismo PID (del proceso), pero cada hilo tiene un TID distinto.",
+      "Todos tienen el mismo PID y el mismo TID.",
+      "Solo el hilo principal tiene PID; los demás solo tienen TID."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. Todos los hilos de un proceso comparten el <strong>PID</strong> (= tgid del proceso principal). Cada hilo tiene un <strong>TID</strong> único asignado por el kernel. Esto se puede verificar con <code>ps -L -p PID</code>, que muestra todos los TIDs de un proceso.",
+      wrong: "PID = igual para todos los hilos del proceso (identifica al proceso). TID = distinto por hilo (identifica la tarea en el kernel). El campo PSR en <code>ps</code> muestra además en qué núcleo está ejecutando cada hilo."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué permite observar el comando 'ps -L -p PID' sobre un proceso multihilo?",
+    options: [
+      "Solo el estado del proceso principal.",
+      "Todos los hilos del proceso con su TID, núcleo donde ejecutan (PSR), %CPU y estado.",
+      "La jerarquía de procesos padre-hijo.",
+      "Solo los hilos que están actualmente ejecutando en CPU."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>ps -L -p PID -o pid,tid,psr,pcpu,stat,comm</code> lista todos los hilos del proceso mostrando: PID (mismo para todos), TID (único por hilo), PSR (core donde ejecuta), %CPU y estado. Es la forma más directa de observar multithreading.",
+      wrong: "El flag <code>-L</code> en <code>ps</code> muestra los <em>lightweight processes</em> (hilos). Cada línea es un hilo con su TID. El campo <strong>PSR</strong> muestra el núcleo lógico actual, útil para estudiar balanceo y afinidad."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Cuál es la principal desventaja de compartir memoria entre hilos del mismo proceso?",
+    options: [
+      "Mayor consumo de memoria RAM.",
+      "Necesidad de sincronización explícita para evitar condiciones de carrera sobre datos compartidos.",
+      "Imposibilidad de comunicarse con otros procesos.",
+      "Mayor latencia en cambios de contexto."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La compartición de memoria es una ventaja en rendimiento pero introduce la necesidad de <strong>sincronización</strong>: sin mecanismos como mutex, semáforos o variables de condición, múltiples hilos accediendo simultáneamente al mismo dato pueden producir resultados incorrectos (condición de carrera).",
+      wrong: "La memoria compartida acelera comunicación entre hilos, pero exige <strong>sincronización explícita</strong>. Sin mutex/semáforos, dos hilos que leen-modifican-escriben el mismo dato simultáneamente pueden corromperlo (race condition)."
+    }
+  },
+
+  // ── PLANIFICADOR GENERAL ─────────────────────────────────────────────────
+  {
+    topic: "Planificador",
+    text: "¿Cuál es la unidad de planificación en los sistemas operativos modernos?",
+    options: [
+      "El proceso.",
+      "El hilo.",
+      "El programa.",
+      "El grupo de control (cgroup)."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Aunque históricamente era el proceso, hoy en día la <strong>unidad de planificación es el hilo</strong>. Un proceso es un contenedor de recursos; el scheduler asigna CPU a los hilos individuales de ese proceso.",
+      wrong: "En sistemas modernos, el scheduler planifica <strong>hilos</strong>, no procesos. Un proceso con 4 hilos puede tener todos sus hilos ejecutándose simultáneamente en 4 núcleos distintos."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué pregunta responde el scheduler y qué pregunta responden los cgroups?",
+    options: [
+      "Scheduler: cuánto puede consumir. cgroups: qué tarea corre.",
+      "Scheduler: qué tarea corre ahora. cgroups: cuánto puede consumir y dónde puede ejecutarse.",
+      "Scheduler: dónde ejecutar. cgroups: cuándo ejecutar.",
+      "Ambos responden la misma pregunta con métodos distintos."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. El <strong>scheduler</strong> decide '¿qué tarea ejecutar en este instante?'. Los <strong>cgroups</strong> deciden '¿cuánto puede consumir este conjunto de tareas?' (cpu.max, cpu.weight) y '¿dónde puede ejecutarse?' (cpuset). Esta separación es uno de los pilares del diseño moderno del kernel.",
+      wrong: "Separación conceptual clave: scheduler = decisión instantánea de ejecución. cgroups = política global de recursos. El CFS puede ser perfectamente justo dentro de las restricciones que imponen los cgroups."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Cuáles son los principales objetivos que puede tener un planificador de procesos?",
+    options: [
+      "Solo maximizar throughput y minimizar tiempo de espera.",
+      "Equidad, eficiencia, tiempo de respuesta, throughput, escalabilidad y previsibilidad.",
+      "Solo garantizar tiempo real y evitar inanición.",
+      "Maximizar el uso de RAM y minimizar el uso de CPU."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Los objetivos del planificador incluyen: <strong>equidad</strong> (CPU justa para todos), <strong>eficiencia</strong> (minimizar idle), <strong>tiempo de respuesta</strong> (latencia baja), <strong>throughput</strong> (procesos completados/tiempo), <strong>escalabilidad</strong> (funciona con muchos procesos/CPUs) y <strong>previsibilidad</strong> (especialmente en tiempo real).",
+      wrong: "Un planificador equilibra múltiples objetivos que frecuentemente se contradicen: maximizar throughput puede perjudicar el tiempo de respuesta, y la equidad puede chocar con la previsibilidad en tiempo real."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué es la apropiación (preemption) en un planificador?",
+    options: [
+      "Cuando un proceso cede voluntariamente la CPU.",
+      "La capacidad del scheduler de interrumpir un proceso en ejecución para dar CPU a otro de mayor prioridad o con el quantum agotado.",
+      "El mecanismo para terminar procesos bloqueados.",
+      "La técnica de predecir el tiempo de CPU que necesitará un proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La <strong>apropiación</strong> (preemption) permite al scheduler desalojar a un proceso que está ejecutando para dar la CPU a otro. Es indispensable en sistemas interactivos y de tiempo real. Sin apropiación (non-preemptive), un proceso puede monopolizar la CPU hasta que termina voluntariamente.",
+      wrong: "Apropiación = el scheduler puede <em>interrumpir</em> un proceso en cualquier momento (al expirar el quantum o al aparecer una tarea de mayor prioridad) y dársela a otro. Sin apropiación, el proceso corre hasta que él decide ceder."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué hace el método schedule() del kernel Linux?",
+    options: [
+      "Crea nuevos procesos según la carga del sistema.",
+      "Selecciona el siguiente proceso/hilo a ejecutar, realiza el cambio de contexto y actualiza las estructuras internas del scheduler.",
+      "Actualiza las prioridades dinámicas de todos los procesos.",
+      "Balancea las runqueues entre CPUs."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>schedule()</code> es el método más importante del planificador. Realiza: deshabilitar preemption → obtener runqueue → pre_schedule() → pick_next_task() → cambio de contexto si es necesario → post_schedule() → rehabilitar preemption. Se invoca cuando un proceso cede CPU, duerme o agota su quantum.",
+      wrong: "<code>schedule()</code> es el corazón del scheduler: selecciona la siguiente tarea (<code>pick_next_task()</code>), realiza el cambio de contexto y actualiza estructuras. Otros métodos como <code>load_balance()</code> y <code>recalc_task_prio()</code> se encargan de balanceo y prioridades."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿En qué momentos se invoca el método schedule() del kernel?",
+    options: [
+      "Solo cuando se crea un nuevo proceso.",
+      "Cuando un proceso cede voluntariamente la CPU, cuando entra a esperar una señal, o cuando agota su quantum.",
+      "Solo en interrupciones de hardware.",
+      "Únicamente cuando el sistema está ocioso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>schedule()</code> se llama: cuando un proceso <strong>cede voluntariamente</strong> la CPU (<code>sched_yield()</code>), cuando <strong>duerme</strong> esperando un evento, cuando <strong>agota su quantum</strong> (preemption por timer), y en otros contextos de bloqueo.",
+      wrong: "<code>schedule()</code> se invoca en múltiples contextos: yield voluntario, bloqueo en E/S/sleep, expiración de quantum y al retornar de interrupciones si hay flag de reschedule pendiente (<code>TIF_NEED_RESCHED</code>)."
+    }
+  },
+
+  // ── ALGORITMOS DE PLANIFICACIÓN ──────────────────────────────────────────
+  {
+    topic: "Algoritmos",
+    text: "¿Cuál es la complejidad de la selección en FCFS si los procesos se almacenan en una cola FIFO?",
+    options: [
+      "O(n log n)",
+      "O(1)",
+      "O(n²)",
+      "O(log n)"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Con una cola FIFO, tanto la inserción como la extracción del siguiente proceso son <strong>O(1)</strong>. El costo total de planificar n procesos es O(n).",
+      wrong: "FIFO = O(1) por operación. No hay que buscar ni ordenar: siempre se toma el primero de la cola. El problema de FCFS no es rendimiento computacional sino el convoy effect (comportamiento con cargas mixtas)."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Cuál es la principal desventaja del algoritmo SJF?",
+    options: [
+      "Tiene complejidad O(n²) que lo hace ineficiente.",
+      "Puede causar inanición de procesos largos y requiere conocer o estimar el tiempo de CPU.",
+      "No funciona con sistemas multiprocesador.",
+      "Solo aplica a procesos de tiempo real."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. SJF tiene dos problemas: 1) Requiere <strong>estimar</strong> el tiempo de CPU (imposible conocerlo con certeza). 2) Puede generar <strong>inanición</strong>: si continuamente llegan procesos cortos, los procesos largos nunca reciben CPU.",
+      wrong: "SJF es óptimo en tiempo promedio de espera pero sufre dos problemas prácticos: necesita <em>predicción</em> del burst time (generalmente por media exponencial del historial) y puede causar <em>inanición</em> indefinida de procesos largos."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Qué distingue a SRTF de SJF?",
+    options: [
+      "SRTF usa prioridades fijas; SJF usa prioridades dinámicas.",
+      "SRTF es la versión apropiativa de SJF: puede interrumpir el proceso actual si llega uno con menor tiempo restante.",
+      "SRTF aplica a procesos de tiempo real; SJF a procesos batch.",
+      "SRTF es O(1); SJF es O(n log n)."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. <strong>SRTF</strong> = Shortest Remaining Time First = SJF apropiativo. En cada instante, si llega un proceso con menor tiempo restante que el actual, el scheduler interrumpe al proceso corriente y elige al recién llegado. Minimiza el tiempo de respuesta promedio entre algoritmos apropiativos.",
+      wrong: "La única diferencia entre SJF y SRTF es la apropiación: SJF no interrumpe al proceso en ejecución; SRTF sí lo hace si llega uno más corto. Ambos requieren estimación de tiempo y sufren inanición de procesos largos."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Cuál es la complejidad de SJF usando una cola de prioridad (min-heap)?",
+    options: [
+      "O(1) por selección.",
+      "O(log n) por inserción/extracción.",
+      "O(n) por cada selección.",
+      "O(n²) en el peor caso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Con un min-heap ordenado por tiempo de CPU estimado, tanto la inserción de un nuevo proceso como la extracción del mínimo son <strong>O(log n)</strong>. Esto es más eficiente que la búsqueda lineal O(n).",
+      wrong: "Min-heap (cola de prioridad mínima): inserción = O(log n), extracción del mínimo = O(log n). Comparado con búsqueda lineal O(n), es mucho más eficiente cuando hay muchos procesos."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Cómo funciona el Multilevel Feedback Queue (MLFQ) comparado con el MLQ?",
+    options: [
+      "MLFQ es igual a MLQ pero con más colas.",
+      "En MLFQ los procesos pueden cambiar de cola según su comportamiento (CPU-bound bajan, interactivos suben); en MLQ las colas son estáticas.",
+      "MLFQ usa prioridades fijas; MLQ usa prioridades dinámicas.",
+      "MLFQ solo aplica a procesos de tiempo real."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. La clave de <strong>MLFQ</strong> es la movilidad de los procesos entre colas: un proceso que agota repetidamente su quantum (CPU-bound) <em>desciende</em> de cola; uno que se bloquea frecuentemente (interactivo) puede <em>subir</em>. MLQ tiene colas estáticas (los procesos no cambian de nivel).",
+      wrong: "MLFQ es adaptativo: clasifica procesos por comportamiento observado, no por tipo declarado. CPU-bound → bajan. Interactivos → suben. Esto aproxima SJF sin necesitar estimaciones previas."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Qué problema pueden sufrir las colas de baja prioridad en Multilevel Queue y cómo lo soluciona MLFQ?",
+    options: [
+      "Las colas bajas consumen demasiada CPU; MLFQ las elimina.",
+      "Las colas bajas pueden sufrir inanición; MLFQ introduce envejecimiento (aging) que puede promover procesos que llevan mucho tiempo esperando.",
+      "Las colas bajas no tienen este problema porque tienen quantum mayor.",
+      "MLFQ no soluciona la inanición, es el mismo problema."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. En MLQ con prioridades rígidas, las colas de baja prioridad pueden padecer <strong>inanición</strong> si las de alta prioridad nunca se vacían. MLFQ puede mitigar esto con <strong>envejecimiento</strong> (aging): procesos que llevan mucho tiempo en colas bajas son promovidos periódicamente.",
+      wrong: "Inanición en colas fijas es el gran problema de MLQ. La solución clásica es el <em>aging</em>: si un proceso espera demasiado, su prioridad sube gradualmente hasta que eventualmente recibe CPU."
+    }
+  },
+
+  // ── CFS ──────────────────────────────────────────────────────────────────
+  {
+    topic: "CFS",
+    text: "¿Por qué el CFS usa un árbol rojo-negro para almacenar los procesos?",
+    options: [
+      "Porque es más fácil de implementar que una lista enlazada.",
+      "Porque es autobalanceable y garantiza operaciones O(log n), permitiendo insertar/extraer procesos eficientemente.",
+      "Porque permite almacenar más procesos que una cola FIFO.",
+      "Porque facilita el balanceo de carga entre CPUs."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El árbol rojo-negro tiene dos propiedades clave: es <strong>autobalanceable</strong> (ningún camino es más del doble de largo que otro) y todas sus operaciones son <strong>O(log n)</strong>. Esto permite al CFS insertar/eliminar procesos eficientemente a medida que entran y salen de la runqueue.",
+      wrong: "El árbol rojo-negro garantiza O(log n) para inserción, búsqueda y eliminación, y se autobalancea automáticamente. El proceso con menor vruntime siempre queda en el nodo más a la izquierda, listo para ser seleccionado en O(1) (el scheduler cachea este puntero)."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Qué ocurre con el vruntime de un proceso de mayor prioridad (nice negativo) vs uno de menor prioridad?",
+    options: [
+      "Ambos acumulan vruntime al mismo ritmo.",
+      "El proceso de mayor prioridad acumula vruntime más lentamente, por lo que permanece más tiempo en el lado izquierdo del árbol y se ejecuta más frecuentemente.",
+      "El proceso de mayor prioridad tiene vruntime inicial más alto.",
+      "La prioridad no afecta al vruntime, solo al quantum asignado."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El vruntime se incrementa de forma <strong>inversamente proporcional al peso</strong> (prioridad). Un proceso con nice=-20 (alta prioridad) acumula vruntime lentamente → siempre está a la izquierda del árbol → se ejecuta más. Un proceso con nice=+19 acumula vruntime rápidamente → pasa poco tiempo a la izquierda.",
+      wrong: "La prioridad afecta la <em>velocidad</em> de acumulación de vruntime: mayor prioridad = acumulación más lenta = más tiempo a la izquierda del árbol = más CPU. Es como si el tiempo corriera más despacio para los procesos prioritarios."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Qué es la 'Equidad Durmiente' (Sleeping Fairness) del CFS?",
+    options: [
+      "Un mecanismo para evitar que los procesos que duermen consuman CPU.",
+      "Un mecanismo para asegurar que un proceso que estuvo bloqueado reciba una cuota comparable de CPU cuando se despierta, sin dejarlo en desventaja por el tiempo que estuvo inactivo.",
+      "Una política que penaliza a los procesos que usan sleep() frecuentemente.",
+      "El mecanismo de throttling de cgroups durante períodos de baja actividad."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La equidad durmiente evita que un proceso que se bloqueó por mucho tiempo (E/S larga) acumule una deuda de vruntime enorme y luego monopolice la CPU al despertar. El CFS limita cuánto puede 'recuperar' un proceso que se despertó.",
+      wrong: "Sin equidad durmiente, un proceso que durmió 1 hora tendría vruntime muchísimo menor que los demás y monopolizaría la CPU al despertar. El CFS ajusta el vruntime del proceso al despertar para que entre al árbol sin distorsionar el sistema."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿En qué versión del kernel Linux se introdujo el CFS como planificador por defecto?",
+    options: [
+      "Linux 2.4",
+      "Linux 2.6.23",
+      "Linux 1.2",
+      "Linux 3.0"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El <strong>CFS</strong> (Completely Fair Scheduler) fue introducido en <strong>Linux 2.6.23</strong> por Ingo Molnár, basado en las ideas del RSDL de Con Kolivas. Reemplazó al planificador O(1).",
+      wrong: "CFS llegó en Linux <strong>2.6.23</strong>. Antes existió el planificador O(n) (2.4), luego el O(1) (2.6 inicial), y finalmente CFS (2.6.23 en adelante)."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Qué es pick_next_task() en el contexto del CFS?",
+    options: [
+      "La función que crea un nuevo proceso.",
+      "La función que selecciona el proceso con menor vruntime del árbol rojo-negro para ejecutar a continuación.",
+      "La función que actualiza el vruntime del proceso actual.",
+      "La función de balanceo de carga entre CPUs."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>pick_next_task()</code> implementa la selección del próximo proceso: en CFS toma el nodo más a la izquierda del árbol rojo-negro (menor vruntime). El puntero a este nodo se cachea para que la selección sea O(1) en el caso común.",
+      wrong: "<code>pick_next_task()</code> = 'dame el siguiente a ejecutar'. En CFS = nodo más izquierdo del árbol (menor vruntime). En tareas de tiempo real (rt_sched_class), sigue los requisitos POSIX de tiempo real."
+    }
+  },
+
+  // ── AFINIDAD / CGROUPS ───────────────────────────────────────────────────
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Cómo se representa internamente la afinidad de CPU en el kernel?",
+    options: [
+      "Como una lista enlazada de estructuras CPU.",
+      "Como una máscara de bits donde el bit i indica si la CPU i está permitida.",
+      "Como un número entero que indica el ID de la CPU preferida.",
+      "Como un string con los IDs de CPU separados por comas."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La afinidad se representa como un <strong>mapa de bits (bitmask)</strong>: si el bit i está en 1, la CPU Ci está permitida. Por ejemplo, en un sistema de 4 CPUs, <code>0x5 = 0101₂</code> significa que el proceso puede ejecutarse en CPU0 y CPU2.",
+      wrong: "La afinidad es un <strong>bitmask</strong>: 1 = CPU permitida, 0 = CPU prohibida. El kernel usa la estructura <code>cpumask</code>. En espacio de usuario, <code>taskset</code> acepta esta máscara en hexadecimal o como lista de CPUs."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué llamadas al sistema usa taskset internamente para consultar/establecer afinidad?",
+    options: [
+      "cpu_affinity() y cpu_restrict()",
+      "sched_setaffinity() y sched_getaffinity()",
+      "ioctl() con flags de CPU",
+      "cpuset_bind() y cpuset_query()"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>taskset</code> es un wrapper en espacio de usuario que invoca <code>sched_setaffinity()</code> para establecer la máscara y <code>sched_getaffinity()</code> para consultarla. Estas syscalls interactúan directamente con la estructura cpumask del scheduler.",
+      wrong: "Las syscalls son <code>sched_setaffinity()</code> y <code>sched_getaffinity()</code>. El comando <code>taskset</code> los usa internamente. También puedes llamarlas directamente desde C con <code>#define _GNU_SOURCE</code>."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "Si se define cpu.max = '20000 100000' en un cgroup, ¿qué significa?",
+    options: [
+      "El grupo puede usar hasta 20000 procesos en 100000 ms.",
+      "El grupo puede consumir 20ms de cada 100ms de período, equivalente al 20% de un CPU lógico.",
+      "El grupo tiene 20000 Hz de frecuencia de planificación.",
+      "El grupo puede usar hasta 20 CPUs de un total de 100."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El formato es <code>quota_us period_us</code>: el grupo puede consumir 20ms de CPU por cada período de 100ms = <strong>20% de un CPU lógico</strong>. Si agota la cuota antes del período, el kernel lo <em>throttlea</em> (suspende) hasta el siguiente ciclo.",
+      wrong: "El formato <code>quota period</code> en microsegundos: <code>20000 100000</code> = 20ms cada 100ms = 20%. Si el grupo intenta usar más, el kernel lo <em>throttlea</em>: las tareas del grupo no pueden ejecutar hasta que se renueva el período."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué diferencia hay entre taskset y cpuset (cgroup) para restringir CPUs?",
+    options: [
+      "taskset restringe a nivel de grupo; cpuset restringe a nivel de proceso individual.",
+      "taskset restringe un proceso individual (temporal/debug); cpuset restringe un grupo completo de procesos (persistente/producción).",
+      "Son equivalentes pero taskset es más nuevo.",
+      "taskset usa sched_setaffinity(); cpuset usa isolcpus del kernel."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Exacto. <strong>taskset</strong> = afinidad por proceso individual, útil para pruebas y debugging, no persistente. <strong>cpuset</strong> (cgroup) = restricción para un grupo entero de procesos, persistente, integrable con cuotas de CPU y políticas NUMA. En producción se usa cpuset.",
+      wrong: "Diferencia clave: taskset = un proceso, temporal, debug. cpuset = grupo de procesos, persistente, producción. cpuset además permite coordinar CPUs con nodos NUMA (<code>cpuset.mems</code>), cosa que taskset no hace."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué es el throttling en el contexto de cpu.max de cgroups?",
+    options: [
+      "Un mecanismo para aumentar la frecuencia del procesador.",
+      "El mecanismo por el cual el kernel suspende temporalmente la ejecución de un cgroup que agotó su cuota de CPU antes de que finalice el período.",
+      "La penalización de prioridad que aplica el CFS a tareas que usan demasiado CPU.",
+      "El proceso de migración de tareas entre CPUs para balancear carga."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El <strong>throttling</strong> ocurre cuando un cgroup agota su cuota (cpu.max) antes de que termine el período. El kernel marca el grupo como 'throttled' y suspende todas sus tareas hasta el siguiente período. No es una decisión del CFS sino una restricción dura del controlador de CPU.",
+      wrong: "Throttling ≠ preemption por CFS. El throttling es una restricción <em>dura</em> de cgroups: cuando el grupo se queda sin cuota, <strong>ninguna</strong> de sus tareas puede ejecutar (aunque tengan bajo vruntime), hasta que se renueva el período."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Para qué sirven los parámetros isolcpus, nohz_full y rcu_nocbs del kernel?",
+    options: [
+      "Para crear más CPUs virtuales en sistemas con pocos núcleos.",
+      "Para aislar CPUs del balanceo general, reducir interrupciones de timer y mover callbacks RCU fuera de esos cores, logrando baja latencia para cargas críticas.",
+      "Para deshabilitar la caché L2 en CPUs específicas.",
+      "Para configurar la frecuencia de reloj de CPUs individuales."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>isolcpus</code> saca CPUs del balanceo normal. <code>nohz_full</code> desactiva el tick periódico en esos cores (tickless full). <code>rcu_nocbs</code> mueve callbacks RCU fuera. Juntos crean cores casi dedicados, ideales para aplicaciones de baja latencia (telecom, trading, audio profesional).",
+      wrong: "Estos parámetros de boot (<code>GRUB_CMDLINE_LINUX</code>) crean cores 'silenciosos': sin interrupciones innecesarias del scheduler ni del kernel. Combinados con cpuset, permiten dedicar cores a cargas críticas con latencia mínima y determinismo máximo."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué es la localidad NUMA y por qué es importante?",
+    options: [
+      "Que el proceso use siempre el mismo algoritmo de planificación.",
+      "Que el proceso ejecute en un core del mismo nodo NUMA donde reside su memoria, evitando tráfico inter-nodo y latencia adicional.",
+      "Que todos los hilos de un proceso estén en el mismo core.",
+      "Que el proceso tenga afinidad forzada a una sola CPU."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. En NUMA, la latencia de acceso a memoria remota (Lremote) es mayor que la local (Llocal). La <strong>localidad NUMA</strong> significa: Nodo CPU = Nodo Memoria. cpuset permite garantizarla configurando tanto <code>cpuset.cpus</code> como <code>cpuset.mems</code> para el mismo nodo físico.",
+      wrong: "NUMA: cada socket tiene cores y memoria local. Acceder memoria remota cuesta más latencia y ancho de banda. La localidad NUMA = ejecutar el proceso en el mismo nodo donde está su memoria. Se configura combinando <code>cpuset.cpus</code> y <code>cpuset.mems</code>."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "Si un cgroup tiene dos grupos A (weight=200) y B (weight=600) compitiendo por CPU al 100%, ¿qué fracción recibe cada uno?",
+    options: [
+      "A: 50%, B: 50% (se divide en partes iguales).",
+      "A: 25%, B: 75% (proporcional a sus pesos: 200/800 y 600/800).",
+      "A: 33%, B: 66%.",
+      "A: 0%, B: 100% (el mayor siempre gana)."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La fórmula es Fj = Wj / ΣWk. Total = 200+600 = 800. <strong>A: 200/800 = 25%</strong>, <strong>B: 600/800 = 75%</strong>. Este reparto es continuo y no genera throttling, a diferencia de cpu.max.",
+      wrong: "El reparto proporcional usa Fj = Wj / ΣWk. Con pesos 200 y 600 → total 800 → A recibe 25%, B recibe 75%. Si ambos tuvieran el mismo peso, recibirían 50% cada uno."
+    }
+  },
+
+  // ── GESTIÓN DE PROCESOS ──────────────────────────────────────────────────
+  {
+    topic: "Gestión",
+    text: "¿Qué muestra el campo PSR en la salida de 'ps -L'?",
+    options: [
+      "La prioridad estática del proceso.",
+      "El núcleo lógico (CPU) en el que el hilo está ejecutando actualmente.",
+      "El tiempo de procesamiento acumulado.",
+      "El PID del proceso padre."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <strong>PSR</strong> (Processor) indica el número del núcleo lógico donde está ejecutando el hilo en ese momento. Es útil para verificar afinidad de CPU, migración entre cores y balanceo de carga.",
+      wrong: "PSR = Processor = número de core actual. Cambiar este valor entre muestras indica migración del hilo entre cores. Si se fijó afinidad con taskset o cpuset, PSR debe mantenerse dentro del conjunto permitido."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué hace el comando 'kill -9 PID' y por qué la señal 9 es especial?",
+    options: [
+      "Envía SIGTERM que el proceso puede ignorar.",
+      "Envía SIGKILL que no puede ser interceptada ni ignorada por el proceso; el kernel lo termina directamente.",
+      "Pausa el proceso hasta que reciba SIGCONT.",
+      "Reinicia el proceso desde cero."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La señal 9 es <strong>SIGKILL</strong>. A diferencia de SIGTERM (señal 15, que el proceso puede capturar y manejar elegantemente), SIGKILL es manejada directamente por el kernel: el proceso no puede interceptarla, ignorarla ni diferirla. El kernel lo termina inmediatamente.",
+      wrong: "SIGKILL (9) es la 'muerte segura': el kernel la maneja directamente sin dar oportunidad al proceso de limpiarse. SIGTERM (15) es la 'muerte elegante': el proceso puede capturarla y hacer cleanup antes de terminar. Siempre intenta SIGTERM primero."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué significa que un proceso tenga '?' en el campo TTY de la salida de ps?",
+    options: [
+      "Que el proceso está en estado zombie.",
+      "Que el proceso es un demonio y no tiene terminal controladora asociada.",
+      "Que el proceso fue iniciado por el usuario root.",
+      "Que el proceso está bloqueado esperando entrada del usuario."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El campo TTY muestra la terminal controladora del proceso. Los <strong>demonios</strong> (daemons) no tienen terminal asociada (se desvinculan de ella al inicializarse), por lo que muestran '?' en este campo.",
+      wrong: "TTY=? significa sin terminal controladora, característica de los <em>demonios</em>. Se desvinculan de la terminal durante su inicialización para poder ejecutar en background independientemente de sesiones de usuario."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Cuál es la diferencia entre ejecutar un comando en foreground vs background?",
+    options: [
+      "Foreground usa más CPU que background.",
+      "Foreground muestra su salida en la terminal y bloquea el shell; background no bloquea el shell (se añade & al final).",
+      "Background siempre tiene menor prioridad que foreground.",
+      "No hay diferencia funcional, solo visual."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. En <strong>foreground</strong> el shell espera a que el proceso termine (el usuario no puede escribir nuevos comandos). En <strong>background</strong> (<code>&</code>) el shell retorna inmediatamente y el proceso ejecuta en paralelo. Con <code>fg</code> y <code>bg</code> se puede mover trabajos entre ambos modos.",
+      wrong: "Foreground = el shell está bloqueado esperando. Background (<code>&</code>) = el shell continúa aceptando comandos. Los comandos <code>fg</code>, <code>bg</code>, <code>jobs</code> y <code>CTRL-Z</code> permiten gestionar esta distinción."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué hace CTRL-Z en el contexto de control de trabajos del shell?",
+    options: [
+      "Termina el proceso actual.",
+      "Suspende (stops) el proceso actual enviándole SIGTSTP, pasándolo a estado Stopped.",
+      "Lo mueve a background manteniendo su ejecución.",
+      "Reinicia el proceso desde el principio."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>CTRL-Z</code> envía <strong>SIGTSTP</strong> al proceso en foreground, que pasa a estado Stopped (TASK_STOPPED). El proceso queda suspendido en memoria. Luego puedes usar <code>bg</code> para reanudarlo en background o <code>fg</code> para volver al foreground.",
+      wrong: "CTRL-Z = suspender (no matar). El proceso queda en estado Stopped. Para matarlo usarías CTRL-C (SIGINT). Para continuar en background: <code>bg %n</code>. Para volver al foreground: <code>fg %n</code>."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Cuál es la señal 1 (HUP) y cuándo se usa típicamente?",
+    options: [
+      "Mata el proceso sin posibilidad de recuperación.",
+      "Reinicia el proceso; muchos demonios la usan para recargar su configuración sin reiniciar.",
+      "Detiene el proceso temporalmente.",
+      "Es la señal de inicio enviada al crear un proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <strong>SIGHUP</strong> (señal 1) originalmente indica que la terminal se desconectó (Hang Up). Convencionalmente, los demonios la usan para <strong>recargar configuración</strong> sin necesitar reiniciarse. Por ejemplo, <code>kill -1 PID_nginx</code> hace que nginx recargue su nginx.conf.",
+      wrong: "SIGHUP (1): hang up. Históricamente = terminal cerrada. Por convención en demonios = recarga de configuración. SIGTERM (15) = terminación elegante. SIGKILL (9) = terminación forzada. SIGSTOP (19) / SIGTSTP (20) = suspender."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué archivo del sistema de archivos virtual expone los hilos de un proceso en Linux?",
+    options: [
+      "/proc/PID/maps",
+      "/proc/PID/task/ (un subdirectorio por TID)",
+      "/sys/fs/cgroup/PID/threads",
+      "/dev/proc/PID/lwp/"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>/proc/PID/task/</code> contiene un subdirectorio por cada hilo (TID) del proceso. Dentro de cada uno, <code>status</code>, <code>stat</code> y <code>schedstat</code> exponen información del hilo individual.",
+      wrong: "Los hilos se exponen en <code>/proc/PID/task/</code>. Cada directorio dentro representa un TID. <code>/proc/PID/maps</code> muestra el mapa de memoria virtual del proceso (compartido por todos sus hilos)."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué hace el comando 'jobs' en el shell?",
+    options: [
+      "Lista todos los procesos del sistema.",
+      "Lista los trabajos detenidos y los trabajos ejecutándose en background en la sesión actual del shell.",
+      "Muestra el historial de procesos terminados.",
+      "Muestra solo los procesos del usuario actual."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>jobs</code> lista los <strong>trabajos</strong> (jobs) de la sesión de shell actual: los que están parados (Stopped por CTRL-Z) y los que ejecutan en background (&). Muestra un número de trabajo [n] que se usa con fg/bg: <code>fg %1</code>.",
+      wrong: "<code>jobs</code> muestra solo los trabajos de tu sesión de shell (foreground/background/stopped). Para ver todos los procesos del sistema usa <code>ps aux</code> o <code>top</code>. Para ver solo los tuyos: <code>ps aux | grep $USER</code>."
+    }
+  },
+
+  // ── HISTORIA DE PLANIFICADORES ───────────────────────────────────────────
+  {
+    topic: "Planificador",
+    text: "¿Cuál era el problema principal del planificador O(n) de Linux 2.4?",
+    options: [
+      "No soportaba múltiples CPUs.",
+      "Iteraba sobre todos los procesos en cada evento de planificación, siendo ineficiente y no escalable.",
+      "No podía manejar procesos de tiempo real.",
+      "Usaba demasiada memoria para las colas de ejecución."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El planificador de 2.4 era O(n): aplicaba una función de 'bondad' a cada proceso en cada evento de planificación. Con muchos procesos, esto se volvía muy lento. Además, era débil para tiempo real y no aprovechaba arquitecturas multinúcleo.",
+      wrong: "O(n) = iterar sobre todos los n procesos en cada decisión. Con cientos de procesos, el overhead es significativo. El planificador O(1) que lo reemplazó usaba colas de prioridad prefijadas para lograr selección en tiempo constante."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué innovación introdujo el planificador O(1) de Linux 2.6?",
+    options: [
+      "El árbol rojo-negro para ordenar procesos.",
+      "Colas de ejecución por nivel de prioridad (activos y expirados) que permitían selección en O(1) sin iterar sobre todos los procesos.",
+      "El concepto de vruntime para equidad.",
+      "El soporte para cgroups y cpuset."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El planificador O(1) usaba <strong>140 colas de prioridad</strong> (2 arrays: activos y expirados). Para seleccionar el siguiente proceso, usaba un bitmask de prioridades para encontrar la cola no vacía más prioritaria en O(1), sin iterar. Fue mucho más escalable que O(n).",
+      wrong: "O(1) = selección en tiempo constante sin importar cuántos procesos haya. Usaba arrays de colas de prioridad + bitmask. Su problema fue la complejidad de los heurísticos de interactividad, que llevó a crear CFS."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Quién desarrolló el RSDL (Rotating Staircase Deadline Scheduler) y cuál fue su importancia?",
+    options: [
+      "Linus Torvalds; fue el primer planificador de Linux.",
+      "Con Kolivas; introdujo el concepto de equidad con latencia limitada e inspiró directamente el diseño del CFS.",
+      "Ingo Molnár; fue la primera versión del CFS.",
+      "Andrew Morton; fue el planificador de tiempo real POSIX."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <strong>Con Kolivas</strong> desarrolló el RSDL como parche externo al kernel. Introdujo el concepto de equidad con latencia limitada, impresionando a la comunidad Linux. <strong>Ingo Molnár</strong> (autor del O(1)) tomó estas ideas y desarrolló el CFS, que se integró oficialmente en 2.6.23.",
+      wrong: "Con Kolivas → RSDL (parche externo). Ingo Molnár → O(1) y luego CFS (basado en ideas de Kolivas). Esta historia muestra cómo ideas de la comunidad externa pueden influir en el kernel oficial."
+    }
+  },
+
+  // ── PREGUNTAS ADICIONALES MIXTAS ─────────────────────────────────────────
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Qué incluye la información administrativa del proceso además del espacio de direcciones y registros?",
+    options: [
+      "Solo el PID y el estado.",
+      "PID, tabla de descriptores de archivos, variables de entorno, credenciales de seguridad (UID/GID), y contexto de ejecución completo.",
+      "Solo la tabla de páginas y el contador de programa.",
+      "Solo las variables de entorno y los archivos abiertos."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Los recursos propios de un proceso incluyen: <strong>PID</strong>, <strong>tabla de descriptores de archivos</strong> (FDs abiertos), <strong>variables de entorno</strong>, <strong>credenciales de seguridad</strong> (UID, GID, capabilities), y el <strong>contexto de ejecución</strong> completo (registros, PC, puntero de pila).",
+      wrong: "Un proceso posee: PID, descriptores de archivos (FDs), variables de entorno, credenciales (UID/GID/capacidades) y contexto de CPU. Todo esto está encapsulado en la task_struct del kernel."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Cómo mantiene el kernel la jerarquía padre-hijo entre procesos?",
+    options: [
+      "Usando un archivo de texto en /proc.",
+      "Mediante punteros en task_struct: el campo parent apunta al proceso padre y children es una lista de hijos.",
+      "Usando una tabla hash indexada por PID.",
+      "Mediante el campo tgid que enlaza procesos relacionados."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. En task_struct: <code>struct task_struct *parent</code> apunta al proceso padre y <code>struct list_head children</code> es la lista de procesos hijos. Esta estructura permite mantener el árbol de procesos que visualiza <code>pstree</code>.",
+      wrong: "La jerarquía se mantiene con punteros en task_struct: <code>parent</code> (puntero al padre) y <code>children</code> (lista de hijos). init (PID 1) es la raíz del árbol. <code>pstree</code> visualiza esta jerarquía."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué ocurre si un hilo de un proceso hace una operación que corrompe memoria fuera de su stack?",
+    options: [
+      "Solo ese hilo termina, los demás continúan intactos.",
+      "Como todos los hilos comparten el espacio de direcciones, la corrupción afecta a todo el proceso (todos sus hilos pueden verse afectados o el proceso recibe SIGSEGV).",
+      "El kernel aísla el daño automáticamente.",
+      "El scheduler migra los otros hilos a un proceso nuevo."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Esta es la principal desventaja del modelo de memoria compartida: un bug en un hilo (buffer overflow, puntero inválido) puede corromper datos de otros hilos del mismo proceso. Todo el proceso puede fallar con <strong>SIGSEGV</strong> u otros comportamientos impredecibles.",
+      wrong: "Memoria compartida = riesgo compartido. Si un hilo escribe fuera de límites, puede corromper datos de otros hilos o estructuras del proceso, causando fallos en cualquier hilo. Contrasta con procesos: un crash de un proceso no afecta a otros (espacio de direcciones aislado)."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Qué es el 'convoy effect' del algoritmo FCFS?",
+    options: [
+      "El efecto de que procesos cortos llegan antes que los largos.",
+      "El fenómeno donde un proceso largo al frente de la cola hace que muchos procesos cortos esperen innecesariamente, degradando el tiempo promedio de espera.",
+      "El efecto de que todos los procesos avanzan al mismo ritmo.",
+      "La tendencia del scheduler a mantener procesos en el mismo CPU."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El <strong>convoy effect</strong>: un proceso largo 'de convoy' al frente bloquea a muchos procesos cortos detrás. Como FCFS es no apropiativo, los cortos deben esperar aunque el largo tarde mucho. Resulta en tiempo promedio de espera muy alto.",
+      wrong: "Convoyamiento = un proceso largo bloquea la 'autopista'. En FCFS si P1 tiene burst de 100ms y llegan P2 y P3 con 1ms cada uno, ambos esperan 100ms antes de poder ejecutar. SJF evita esto ejecutando primero a P2 y P3."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Qué parámetros del kernel permiten ajustar la granularidad y latencia del CFS?",
+    options: [
+      "cpu.max y cpu.weight",
+      "sched_latency_ns y sched_min_granularity_ns",
+      "nice y renice",
+      "CLOCK_REALTIME y CLOCK_MONOTONIC"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>sched_latency_ns</code> define el período de planificación objetivo (cuánto tarda en dar una vuelta completa a todos los procesos). <code>sched_min_granularity_ns</code> establece el tiempo mínimo de ejecución por proceso (evita cambios de contexto demasiado frecuentes cuando hay muchos procesos).",
+      wrong: "Los parámetros del CFS ajustables en <code>/proc/sys/kernel/</code> incluyen: <code>sched_latency_ns</code> (período objetivo) y <code>sched_min_granularity_ns</code> (granularidad mínima). Estos balancean latencia de respuesta vs overhead de cambios de contexto."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué políticas de tiempo real define POSIX y cuáles implementa Linux?",
+    options: [
+      "POSIX define SCHED_FIFO y SCHED_RR; Linux solo implementa SCHED_FIFO.",
+      "POSIX define SCHED_FIFO y SCHED_RR; Linux además agrega SCHED_DEADLINE (basado en EDF).",
+      "POSIX define SCHED_OTHER; Linux implementa SCHED_FIFO y SCHED_RR.",
+      "POSIX no define políticas de tiempo real; Linux las inventó."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. POSIX define <strong>SCHED_FIFO</strong> (tiempo real FIFO) y <strong>SCHED_RR</strong> (tiempo real Round-Robin). Linux implementa ambas y adicionalmente <strong>SCHED_DEADLINE</strong> (basado en EDF - Earliest Deadline First), desarrollado por Faggioli et al., para sistemas de tiempo real más avanzados.",
+      wrong: "POSIX: SCHED_FIFO y SCHED_RR. Linux agrega SCHED_DEADLINE (EDF). Los procesos de tiempo real tienen prioridades más altas que los procesos normales (SCHED_OTHER/CFS) y el scheduler los prefiere siempre."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué comando se usa para verificar si el sistema usa cgroup v2?",
+    options: [
+      "cgroup --version",
+      "stat -fc %T /sys/fs/cgroup (debe mostrar 'cgroup2fs')",
+      "ls /proc/cgroups",
+      "systemctl status cgroup"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>stat -fc %T /sys/fs/cgroup</code> muestra el tipo de filesystem montado. Si devuelve <code>cgroup2fs</code>, es cgroup v2 (jerarquía unificada). Si devuelve <code>tmpfs</code> o <code>cgroup</code>, podría ser v1.",
+      wrong: "Para verificar cgroup v2: <code>stat -fc %T /sys/fs/cgroup</code> → debe mostrar <code>cgroup2fs</code>. Cgroup v2 usa una jerarquía unificada en <code>/sys/fs/cgroup</code>, a diferencia de v1 que tenía múltiples jerarquías separadas."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué información proporciona el archivo /proc/PID/numa_maps?",
+    options: [
+      "La lista de CPUs disponibles en el sistema.",
+      "El mapa de cómo está distribuida la memoria del proceso entre nodos NUMA (dónde están sus páginas físicamente).",
+      "Las restricciones de cpuset aplicadas al proceso.",
+      "Las estadísticas de acceso a memoria caché del proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>/proc/PID/numa_maps</code> muestra para cada región de memoria del proceso en qué nodo NUMA están sus páginas físicas. Es fundamental para diagnosticar problemas de localidad NUMA: si el proceso ejecuta en nodo 0 pero su memoria está en nodo 1, hay accesos remotos costosos.",
+      wrong: "<code>/proc/PID/numa_maps</code> = mapa NUMA del proceso: dónde están físicamente sus páginas de memoria. Si CPU(proceso) y MEM(proceso) están en nodos NUMA distintos, el rendimiento puede degradarse significativamente."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Cómo modela formalmente el capítulo a un proceso en términos matemáticos?",
+    options: [
+      "Como una función F: instrucciones → resultados.",
+      "Como un sistema dinámico (S, δ) donde S es el conjunto de estados posibles y δ: S → S es la función de transición.",
+      "Como un grafo dirigido de transacciones.",
+      "Como una máquina de Turing determinista."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El capítulo modela el proceso como un sistema dinámico <strong>(S, δ)</strong>: S = conjunto de estados posibles (valores de PC, registros, memoria), δ: S → S = función de transición definida por la arquitectura. El kernel modifica δ mediante interrupciones, llamadas al sistema y planificación.",
+      wrong: "Modelo formal: proceso = (S, δ). S = estados (snapshots completos del proceso). δ = función de transición (cómo evoluciona el estado). El kernel interviene en δ mediante planificación, señales e interrupciones."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué información contienen signal_struct y sighand_struct en task_struct?",
+    options: [
+      "signal_struct almacena las señales pendientes individuales del hilo; sighand_struct es la tabla de manejadores compartida por el grupo de hilos.",
+      "signal_struct es la información de señales compartida por el grupo de hilos; sighand_struct contiene los manejadores (handlers) de señales.",
+      "Ambas son redundantes y almacenan la misma información.",
+      "signal_struct es para señales de tiempo real; sighand_struct para señales estándar."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>signal_struct</code> contiene información <strong>compartida por el grupo de hilos</strong> (señales pendientes al proceso, estadísticas del grupo). <code>sighand_struct</code> contiene los <strong>manejadores de señales</strong> (qué función ejecutar ante cada señal). Ambas son compartidas entre los hilos del mismo proceso.",
+      wrong: "<code>signal_struct</code> = información del grupo de hilos relacionada con señales. <code>sighand_struct</code> = tabla de handlers (qué hacer con cada señal). Los hilos del mismo proceso comparten ambas estructuras, por eso una llamada a <code>signal()</code> afecta a todos los hilos."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "¿Qué transición representa la 'admisión al sistema' en el modelo de 5 estados?",
+    options: [
+      "Listo → En ejecución",
+      "Nuevo → Listo",
+      "Bloqueado → Listo",
+      "En ejecución → Listo"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <strong>Nuevo → Listo</strong> representa la admisión: el proceso fue creado (cargado en memoria, PID asignado, PCB inicializado) y se coloca en la cola de listos para competir por CPU.",
+      wrong: "Las transiciones del modelo de 5 estados: Nuevo→Listo (admisión), Listo→Ejecutando (asignación CPU), Ejecutando→Listo (quantum expirado), Ejecutando→Bloqueado (E/S), Bloqueado→Listo (fin E/S), Ejecutando→Terminado (fin programa)."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué son los hilos 1:1 del kernel (kernel threads) en Linux?",
+    options: [
+      "Hilos que solo existen en el espacio de usuario sin representación en el kernel.",
+      "Cada hilo de usuario tiene una correspondiente tarea en el kernel, planificable de forma independiente por el scheduler.",
+      "Un hilo de usuario multiplexado sobre un único hilo de kernel.",
+      "Hilos que solo puede crear el proceso init."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El modelo <strong>1:1</strong> significa que cada hilo POSIX (espacio de usuario) tiene exactamente una tarea correspondiente en el kernel, con su propia task_struct y planificación independiente. Linux usa este modelo: <code>pthread_create()</code> crea una task_struct real en el kernel vía <code>clone()</code>.",
+      wrong: "Linux usa modelo 1:1: 1 hilo de usuario = 1 tarea del kernel. Contrasta con el modelo N:1 (muchos hilos de usuario sobre 1 kernel thread) o M:N (más complejo). El modelo 1:1 permite paralelismo real en sistemas multinúcleo."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Qué hace load_balance() en el kernel Linux?",
+    options: [
+      "Ajusta las prioridades de los procesos según su consumo histórico de CPU.",
+      "Redistribuye tareas entre las runqueues de distintas CPUs para mantener una carga equitativa.",
+      "Controla cuánta memoria puede usar cada proceso.",
+      "Migra procesos entre modos usuario y kernel."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>load_balance()</code> es el mecanismo de <strong>balanceo de carga</strong>: detecta runqueues desequilibradas entre CPUs y migra tareas de las más cargadas a las menos cargadas. En sistemas con afinidad forzada, el dominio de balanceo se restringe al conjunto permitido.",
+      wrong: "<code>load_balance()</code> = equilibrar cargas entre CPUs. Si CPU0 tiene 8 tareas y CPU1 tiene 0, migra tareas de CPU0 a CPU1. La afinidad (taskset/cpuset) limita el dominio en que puede operar este balanceo."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Para qué tipo de carga es especialmente adecuado Round Robin?",
+    options: [
+      "Para tareas batch de larga duración.",
+      "Para sistemas interactivos donde se quiere limitar el tiempo máximo que un proceso monopoliza la CPU.",
+      "Para sistemas de tiempo real con deadlines estrictos.",
+      "Para sistemas con un único proceso en ejecución."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <strong>Round Robin</strong> es ideal para sistemas <strong>interactivos</strong>: el quantum fijo garantiza que ningún proceso monopolice la CPU más de un quantum, dando respuesta rápida y percepción de paralelismo. Es el modelo base de muchos sistemas operativos de propósito general.",
+      wrong: "RR = equidad para sistemas interactivos. Cada proceso recibe como máximo un quantum de CPU antes de ceder. Esto limita la latencia máxima y garantiza que todos los procesos progresen. Para tiempo real se necesitan SCHED_FIFO o SCHED_DEADLINE."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Cómo interactúa el CFS con cgroups cuando se usa group scheduling?",
+    options: [
+      "El CFS ignora los cgroups y planifica solo procesos individuales.",
+      "El scheduler primero reparte CPU entre grupos (cgroups), luego dentro de cada grupo aplica CFS entre sus tareas individuales, respetando también los límites de cpu.max.",
+      "Los cgroups reemplazan al CFS completamente.",
+      "Group scheduling solo funciona con el planificador de tiempo real, no con CFS."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Con group scheduling, la equidad se aplica en <strong>dos niveles</strong>: 1) CFS reparte CPU entre grupos (según cpu.weight). 2) Dentro de cada grupo, CFS reparte entre sus tareas individuales. El bandwidth control (cpu.max) añade un techo que CFS no puede superar, aunque una tarea tenga vruntime muy bajo.",
+      wrong: "Group scheduling = CFS jerárquico: equidad entre grupos, luego equidad dentro de grupos. cpu.max añade una restricción dura que prevalece sobre las decisiones de vruntime del CFS: aunque una tarea tenga bajo vruntime, si su grupo agotó la cuota, no puede ejecutar."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Qué archivos principales configura el controlador cpuset en cgroup v2?",
+    options: [
+      "cpuset.quota y cpuset.period",
+      "cpuset.cpus (CPUs permitidas) y cpuset.mems (nodos NUMA permitidos para asignación de memoria)",
+      "cpuset.weight y cpuset.limit",
+      "cpuset.affinity y cpuset.numa"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El controlador cpuset usa: <code>cpuset.cpus</code> define los cores permitidos (ej: '0-3' o '0,2'). <code>cpuset.mems</code> define los nodos NUMA desde los cuales el grupo puede asignar memoria (ej: '0' para nodo 0). Juntos garantizan localidad NUMA.",
+      wrong: "<code>cpuset.cpus</code> = cores permitidos. <code>cpuset.mems</code> = nodos NUMA de memoria. Para lograr localidad NUMA perfecta: ambos deben apuntar al mismo nodo físico (ej: CPUs 0-3 del nodo 0 y memoria del nodo 0)."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué comando permite ver el árbol de procesos incluyendo hilos?",
+    options: [
+      "ps -ef",
+      "pstree -p -t PID",
+      "top -H",
+      "ls /proc/PID/task"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>pstree -p -t PID</code> muestra el árbol de procesos con PIDs (<code>-p</code>) e incluyendo hilos (<code>-t</code>). <code>top -H</code> también muestra hilos pero en formato tabla, no árbol.",
+      wrong: "<code>pstree -p -t</code> = árbol con PIDs y hilos. <code>top -H</code> = lista de hilos. <code>ps -L</code> = lista plana de hilos. Cada herramienta tiene su utilidad: pstree para jerarquía, ps/top para estadísticas de CPU/memoria."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Cómo se ha expandido el concepto de proceso en sistemas modernos?",
+    options: [
+      "Se ha simplificado para solo contemplar aplicaciones de usuario.",
+      "Abarca servicios persistentes, demonios, contenedores ligeros y entornos virtualizados; actúa como contenedor de recursos dentro del cual coexisten múltiples hilos.",
+      "Se ha fusionado completamente con el concepto de hilo.",
+      "Solo aplica a aplicaciones de escritorio."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El proceso moderno actúa como <strong>contenedor de recursos</strong> para múltiples hilos. Docker, Kubernetes y otras tecnologías de contenedores usan el modelo de proceso (con cgroups y namespaces) para aislar entornos de ejecución completos.",
+      wrong: "El proceso evolucionó: hoy es el contenedor base para contenedores Docker (cgroups + namespaces), servicios systemd, VMs ligeras, etc. Su rol como unidad de protección y aislamiento se volvió más importante que nunca en arquitecturas cloud."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué campo de task_struct almacena el contexto de seguridad (SELinux, AppArmor)?",
+    options: [
+      "signal_struct",
+      "cred (const struct cred *cred)",
+      "mm_struct",
+      "sched_entity"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>const struct cred *cred</code> contiene las credenciales del proceso: UID, GID, capacidades (capabilities) y el <strong>contexto de seguridad</strong> para SELinux, AppArmor u otros módulos LSM (Linux Security Modules).",
+      wrong: "<code>cred</code> = credenciales: UID real y efectivo, GID real y efectivo, capabilities (setuid, net_admin, etc.) y contexto de seguridad LSM. Es fundamental para el control de acceso obligatorio (MAC) del kernel."
+    }
+  },
+  {
+    topic: "Estados del Proceso",
+    text: "¿Cuándo un proceso pasa de Bloqueado a Listo?",
+    options: [
+      "Cuando expira su quantum.",
+      "Cuando finaliza el evento externo que estaba esperando (por ejemplo, completa la operación de E/S).",
+      "Cuando el usuario envía una señal SIGCONT.",
+      "Cuando el proceso padre llama a wait()."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La transición <strong>Bloqueado → Listo</strong> ocurre cuando el evento externo que el proceso esperaba <em>finalmente ocurre</em>: la E/S completó, el recurso estuvo disponible, el semáforo fue señalado, etc. El kernel despierta al proceso y lo coloca en la cola de listos.",
+      wrong: "Bloqueado → Listo: el evento esperado ocurrió. No confundir con Stopped → Running (SIGCONT) o con la expiración de quantum (Ejecutando → Listo). El proceso bloqueado no consume CPU mientras espera."
+    }
+  },
+  {
+    topic: "Hilos",
+    text: "¿Qué banderas de clone() se usan típicamente para crear un hilo POSIX?",
+    options: [
+      "CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET",
+      "CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD",
+      "CLONE_VFORK | CLONE_PARENT",
+      "CLONE_IO | CLONE_SYSVSEM"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Para hilos POSIX: <code>CLONE_VM</code> (comparte espacio de memoria), <code>CLONE_FS</code> (comparte sistema de archivos), <code>CLONE_FILES</code> (comparte descriptores), <code>CLONE_SIGHAND</code> (comparte manejadores de señales), <code>CLONE_THREAD</code> (mismo grupo de hilos/tgid).",
+      wrong: "Banderas de hilo POSIX: CLONE_VM + CLONE_FS + CLONE_FILES + CLONE_SIGHAND + CLONE_THREAD. Las banderas CLONE_NEW* son para namespaces (contenedores). CLONE_VFORK es para vfork() (suspende padre hasta que hijo hace exec)."
+    }
+  },
+  {
+    topic: "Planificador",
+    text: "¿Por qué el scheduler desactiva la preemption al inicio de schedule()?",
+    options: [
+      "Para mejorar el rendimiento al evitar interrupciones innecesarias.",
+      "Para proteger la sección crítica que accede a la runqueue con un spin lock, evitando condiciones de carrera durante la decisión de planificación.",
+      "Porque la preemption no es compatible con el CFS.",
+      "Para garantizar que el proceso actual termine su quantum completo."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Durante <code>schedule()</code>, el kernel accede a estructuras de datos compartidas (runqueue) protegidas por spin locks. Si se permitiera preemption durante esta sección crítica, otro hilo podría corromper las estructuras. La preemption se rehabilita al final de <code>schedule()</code>.",
+      wrong: "Deshabilitar preemption al entrar en <code>schedule()</code> protege la sección crítica que manipula la runqueue. Con el spin lock obtenido, solo un core puede modificar la runqueue a la vez, garantizando consistencia."
+    }
+  },
+  {
+    topic: "Algoritmos",
+    text: "¿Qué característica hace que SRTF sea mejor que SJF en tiempo de respuesta?",
+    options: [
+      "SRTF usa un árbol rojo-negro; SJF usa una cola FIFO.",
+      "SRTF puede interrumpir el proceso actual para dejar pasar uno más corto recién llegado; SJF no puede interrumpir.",
+      "SRTF no requiere estimación de tiempos; SJF sí.",
+      "SRTF es no apropiativo; SJF es apropiativo."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. La <strong>apropiación</strong> de SRTF permite que un proceso corto recién llegado desplace inmediatamente a uno largo en ejecución. SJF no apropiativo tiene que esperar que el proceso actual termine su burst completo. SRTF minimiza el tiempo de respuesta promedio entre algoritmos apropiativos.",
+      wrong: "SRTF = SJF + apropiación. Cuando llega un proceso con tiempo restante menor al actual, SRTF lo desplaza inmediatamente. SJF espera a que el actual termine. Ambos sufren inanición y necesitan estimación de tiempos."
+    }
+  },
+  {
+    topic: "CFS",
+    text: "¿Qué módulo del kernel Linux contiene la implementación del planificador CFS para tareas normales e interactivas?",
+    options: [
+      "kernel/sched.c",
+      "kernel/sched_fair.c",
+      "kernel/sched_rt.c",
+      "include/linux/sched/task.h"
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>kernel/sched_fair.c</code> contiene la implementación del <strong>CFS</strong> y las políticas para procesos Interactive y Batch. <code>kernel/sched.c</code> tiene el código genérico del scheduler. <code>kernel/sched_rt.c</code> tiene las políticas de tiempo real.",
+      wrong: "Distribución del código: <code>sched.c</code> = planificador genérico. <code>sched_fair.c</code> = CFS (Interactive + Batch). <code>sched_rt.c</code> = tiempo real (SCHED_FIFO, SCHED_RR). <code>sched/task.h</code> = definición de task_struct."
+    }
+  },
+  {
+    topic: "Afinidad / cgroups",
+    text: "¿Cuándo puede degradarse el rendimiento si se usa afinidad de CPU de forma excesivamente rígida?",
+    options: [
+      "Nunca; la afinidad siempre mejora el rendimiento.",
+      "Cuando la afinidad impide al balanceador de carga mover tareas a CPUs ociosas, causando saturación localizada y subutilización del sistema.",
+      "Solo en sistemas con un único núcleo.",
+      "Cuando se combina con cgroups."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. Si se restringe un proceso a CPU0 y este tiene mucho trabajo, CPU0 se satura mientras CPU1-CPU7 están ociosas. El balanceador no puede migrar la tarea (por la restricción), resultando en <strong>saturación localizada</strong> y subutilización global.",
+      wrong: "Afinidad rígida puede ser contraproducente: si la CPU designada está saturada y otras están ociosas, el balanceador no puede ayudar. Úsala cuando el beneficio de localidad de caché supere el costo de no poder balancear."
+    }
+  },
+  {
+    topic: "Gestión",
+    text: "¿Qué hace el comando 'strace -f -p PID' en relación con los hilos?",
+    options: [
+      "Muestra el árbol de procesos hijo.",
+      "Se adjunta al proceso y sigue (con -f) las llamadas al sistema de todos los hilos y procesos creados, incluyendo clone() para creación de hilos.",
+      "Solo monitorea las llamadas de E/S del proceso.",
+      "Congela el proceso para análisis forense."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. <code>strace -f</code> sigue los procesos/hilos creados por el objetivo (clone(), fork(), vfork()). Es muy útil para observar la creación de hilos (ver las banderas de clone()) y su ciclo de vida a nivel de llamadas al sistema.",
+      wrong: "<code>strace</code> = trace de syscalls. <code>-p PID</code> = adjuntarse a proceso existente. <code>-f</code> = seguir hijos/hilos creados. Puedes ver exactamente qué banderas usa <code>clone()</code> al crear hilos POSIX."
+    }
+  },
+  {
+    topic: "Concepto de Proceso",
+    text: "¿Por qué el proceso es importante en el contexto de sistemas distribuidos y virtualización?",
+    options: [
+      "Porque los procesos no pueden comunicarse entre máquinas distintas.",
+      "Porque el modelo de proceso (como unidad de protección, planificación y recursos) es la base sobre la que se construyen contenedores, VMs y sistemas distribuidos.",
+      "Porque la virtualización elimina la necesidad del proceso.",
+      "Porque los procesos en sistemas distribuidos no tienen espacio de direcciones."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. El proceso como abstracción es el pilar de: <strong>contenedores</strong> (Docker = procesos aislados con cgroups y namespaces), <strong>VMs</strong> (hipervisores gestionan procesos del guest), <strong>sistemas distribuidos</strong> (comunicación entre procesos remotos vía sockets). Comprender procesos es comprender todo lo que se construye sobre ellos.",
+      wrong: "El proceso es la unidad atómica de la computación moderna: en contenedores son procesos aislados, en VMs el hipervisor gestiona procesos del guest, en microservicios cada servicio es uno o más procesos. El estudio formal del proceso es la base de toda la ingeniería de sistemas."
+    }
+  },
+  {
+    topic: "PCB / task_struct",
+    text: "¿Qué planificadores distintos puede gestionar una misma task_struct?",
+    options: [
+      "Solo el CFS.",
+      "CFS (tareas normales), RT scheduler (tiempo real) y Deadline scheduler, mediante los campos sched_entity, sched_rt_entity y sched_dl_entity respectivamente.",
+      "CFS y el planificador O(1) simultáneamente.",
+      "Solo un planificador a la vez, definido al crear el proceso."
+    ],
+    correct: 1,
+    feedback: {
+      correct: "Correcto. task_struct contiene campos para tres planificadores: <code>struct sched_entity se</code> (CFS - SCHED_OTHER), <code>struct sched_rt_entity rt</code> (tiempo real - SCHED_FIFO/RR), <code>struct sched_dl_entity dl</code> (deadline - SCHED_DEADLINE). La política activa determina cuál campo usa el scheduler.",
+      wrong: "Una tarea puede pertenecer a distintos planificadores según su política: <code>SCHED_OTHER</code> → CFS (campo se). <code>SCHED_FIFO/RR</code> → RT scheduler (campo rt). <code>SCHED_DEADLINE</code> → Deadline scheduler (campo dl). Solo una política está activa a la vez."
+    }
+  }
+];
+
+let answered = 0, correct = 0, wrong = 0;
+let currentFilter = 'all';
+
+function buildQuiz() {
+  const main = document.getElementById('quiz-main');
+  main.innerHTML = '';
+  answered = 0; correct = 0; wrong = 0;
+  updateProgress();
+
+  const sections = {};
+  questions.forEach((q, i) => {
+    if (!sections[q.topic]) sections[q.topic] = [];
+    sections[q.topic].push({ q, i });
+  });
+
+  Object.entries(sections).forEach(([topic, items]) => {
+    const divider = document.createElement('div');
+    divider.className = 'section-divider';
+    divider.dataset.topic = topic;
+    divider.textContent = topic;
+    main.appendChild(divider);
+
+    items.forEach(({ q, i }, localIdx) => {
+      const card = document.createElement('div');
+      card.className = 'question-card';
+      card.id = `q-${i}`;
+      card.dataset.topic = q.topic;
+      card.style.animationDelay = `${(i * 0.03)}s`;
+
+      const letters = ['A','B','C','D'];
+      const optionsHTML = q.options.map((opt, j) => `
+        <div class="option" id="opt-${i}-${j}" onclick="selectAnswer(${i}, ${j})">
+          <span class="option-letter">${letters[j]}</span>
+          <span class="option-text">${opt}</span>
+        </div>
+      `).join('');
+
+      card.innerHTML = `
+        <div class="q-header">
+          <div class="q-number">${i + 1}</div>
+          <div>
+            <div class="q-topic">${q.topic}</div>
+            <div class="q-text">${q.text}</div>
+          </div>
+        </div>
+        <div class="options">${optionsHTML}</div>
+        <div class="feedback" id="fb-${i}">
+          <div class="feedback-label" id="fb-lbl-${i}"></div>
+          <div class="feedback-text" id="fb-txt-${i}"></div>
+        </div>
+      `;
+      main.appendChild(card);
+    });
+  });
+
+  const zone = document.createElement('div');
+  zone.className = 'submit-zone';
+  zone.innerHTML = `<button class="btn-submit" id="btn-submit" onclick="showFinal()">Ver Resultado Final</button>`;
+  main.appendChild(zone);
+
+  applyFilter(currentFilter);
+}
+
+function filterTopic(topic, btn) {
+  currentFilter = topic;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilter(topic);
+  updateProgress();
+}
+
+function applyFilter(topic) {
+  document.querySelectorAll('.question-card').forEach(card => {
+    if (topic === 'all' || card.dataset.topic === topic ||
+        (topic !== 'all' && card.dataset.topic.toLowerCase().includes(topic.toLowerCase()))) {
+      card.classList.remove('hidden-card');
+    } else {
+      card.classList.add('hidden-card');
+    }
+  });
+  document.querySelectorAll('.section-divider').forEach(div => {
+    const t = div.dataset.topic;
+    const visible = topic === 'all' || t === topic || t.toLowerCase().includes(topic.toLowerCase());
+    div.style.display = visible ? '' : 'none';
+  });
+}
+
+function selectAnswer(qIdx, optIdx) {
+  const card = document.getElementById(`q-${qIdx}`);
+  if (card.classList.contains('answered-correct') || card.classList.contains('answered-wrong')) return;
+
+  const q = questions[qIdx];
+  const isCorrect = optIdx === q.correct;
+
+  for (let j = 0; j < q.options.length; j++) {
+    const opt = document.getElementById(`opt-${qIdx}-${j}`);
+    opt.classList.add('disabled');
+    if (j === q.correct && !isCorrect) opt.classList.add('show-correct');
+  }
+
+  document.getElementById(`opt-${qIdx}-${optIdx}`).classList.add(isCorrect ? 'correct' : 'wrong');
+  card.classList.add(isCorrect ? 'answered-correct' : 'answered-wrong');
+
+  const fb = document.getElementById(`fb-${qIdx}`);
+  const fbLbl = document.getElementById(`fb-lbl-${qIdx}`);
+  const fbTxt = document.getElementById(`fb-txt-${qIdx}`);
+  fb.classList.add('visible');
+
+  if (isCorrect) {
+    fbLbl.className = 'feedback-label correct-lbl';
+    fbLbl.textContent = '✓ Correcto';
+    fbTxt.innerHTML = q.feedback.correct;
+    correct++;
+  } else {
+    fbLbl.className = 'feedback-label wrong-lbl';
+    fbLbl.textContent = '✗ Incorrecto';
+    fbTxt.innerHTML = q.feedback.wrong;
+    wrong++;
+  }
+
+  answered++;
+  updateProgress();
+  setTimeout(() => fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+}
+
+function updateProgress() {
+  const total = questions.length;
+  document.getElementById('prog-label').textContent = `${answered} / ${total}`;
+  document.getElementById('prog-bar').style.width = `${(answered / total) * 100}%`;
+  document.getElementById('score-display').textContent = `✓ ${correct}  ✗ ${wrong}`;
+}
+
+function showFinal() {
+  const pct = Math.round((correct / questions.length) * 100);
+  const skip = questions.length - answered;
+  let emoji, title, msg;
+
+  if (pct >= 90)      { emoji = '🏆'; title = '¡Excelente dominio!'; msg = 'Tienes un dominio sólido del capítulo. Estás listo para cualquier examen sobre Procesos e Hilos.'; }
+  else if (pct >= 75) { emoji = '🎯'; title = 'Muy bien'; msg = 'Buen nivel general. Repasa los temas donde fallaste y estarás en forma óptima.'; }
+  else if (pct >= 55) { emoji = '📖'; title = 'En progreso'; msg = 'Vas por buen camino. Relee las secciones marcadas en rojo y vuelve a intentarlo.'; }
+  else                { emoji = '💪'; title = 'Sigue practicando'; msg = 'Vuelve al capítulo y repasa los conceptos clave. Con otro repaso verás una mejora notable.'; }
+
+  document.getElementById('f-emoji').textContent = emoji;
+  document.getElementById('f-title').textContent = title;
+  document.getElementById('f-score').textContent = `${pct}%`;
+  document.getElementById('f-correct').textContent = correct;
+  document.getElementById('f-wrong').textContent = wrong;
+  document.getElementById('f-skip').textContent = skip;
+  document.getElementById('f-msg').textContent = msg;
+  document.getElementById('final-panel').classList.add('show');
+}
+
+function resetQuiz() {
+  document.getElementById('final-panel').classList.remove('show');
+  buildQuiz();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+buildQuiz();
+</script>
+</body>
+</html>
